@@ -18,6 +18,10 @@ plain `owo`, `owo cash`) apne aap chala kar. **Do modes hain:**
 
 ## Mode 1: Vercel (serverless) — kaise kaam karta hai
 
+> **🟢 Deployed:** <https://ekkek-owofarm.vercel.app> (project `ekkek-owofarm`,
+> Supabase project: *TurboCraft Launcher* me `owofarm_state` table,
+> scheduler: Supabase pg_cron `owofarm-tick` har 1 min → `/api/tick`)
+
 Vercel pe **persistent Discord gateway nahi chal sakta** (serverless functions short-lived hain),
 isliye ye mode bina gateway ke kaam karta hai:
 
