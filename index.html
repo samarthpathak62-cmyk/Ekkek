@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Ekkek — OwO Cash Farm</title>
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
+      font-family: ui-sans-serif, system-ui, "Segoe UI", Roboto, sans-serif;
+      background: radial-gradient(1200px 600px at 20% -10%, #1b2a4a 0%, #0d1117 55%);
+      color: #e6edf3; padding: 24px;
+    }
+    .card {
+      width: 100%; max-width: 560px; background: #161b22; border: 1px solid #30363d;
+      border-radius: 16px; padding: 28px; box-shadow: 0 20px 60px rgba(0,0,0,.45);
+    }
+    h1 { margin: 0 0 4px; font-size: 22px; }
+    .sub { color: #8b949e; font-size: 13px; margin-bottom: 18px; }
+    label { display: block; font-size: 12px; color: #8b949e; margin: 12px 0 6px; }
+    input {
+      width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid #30363d;
+      background: #0d1117; color: #e6edf3; font-size: 14px;
+    }
+    .row { display: flex; gap: 10px; margin-top: 16px; }
+    button {
+      flex: 1; padding: 11px 14px; border-radius: 8px; border: 1px solid #30363d;
+      background: #21262d; color: #e6edf3; font-size: 14px; font-weight: 600; cursor: pointer;
+    }
+    button:hover { background: #30363d; }
+    button.on { background: #238636; border-color: #2ea043; }
+    button.on:hover { background: #2ea043; }
+    button.off { background: #da3633; border-color: #f85149; }
+    button.off:hover { background: #f85149; }
+    .status {
+      margin-top: 18px; padding: 14px; border-radius: 10px; background: #0d1117;
+      border: 1px solid #30363d; font-size: 13px; line-height: 1.7; white-space: pre-wrap;
+    }
+    .badge { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; }
+    .run { background: #1f6f31; color: #aff5b4; }
+    .pause { background: #9e6a03; color: #ffe8b3; }
+    .offb { background: #6e7681; color: #e6edf3; }
+    .err { color: #ff7b72; font-size: 13px; margin-top: 10px; min-height: 18px; }
+    .hint { color: #8b949e; font-size: 12px; margin-top: 14px; line-height: 1.6; }
+    code { background: #21262d; padding: 1px 6px; border-radius: 6px; font-size: 12px; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>🦉 OwO Cash Farm</h1>
+    <div class="sub">Vercel serverless mode — har minute ek tick, state Supabase me.</div>
+
+    <label>Toggle Secret (TOGGLE_SECRET env)</label>
+    <input id="secret" type="password" placeholder="secret yahan paste karo" autocomplete="off" />
+
+    <div class="row">
+      <button class="on" id="btnOn">▶ Farming ON</button>
+      <button class="off" id="btnOff">■ Farming OFF</button>
+      <button id="btnRefresh">↻ Status</button>
+    </div>
+
+    <label>Channel ID (ON ke liye, agar pehle set nahi)</label>
+    <input id="channel" type="text" placeholder="123456789012345678" />
+
+    <div class="status" id="status">Secret daalo aur "Status" dabao.</div>
+    <div class="err" id="err"></div>
+
+    <div class="hint">
+      Discord me control: <code>/farm claim</code> → <code>/farm on</code> → <code>/farm off</code> /
+      <code>/farm status</code> / <code>/farm collect</code> / <code>/farm test</code>.
+      Pehli baar <code>/api/setup?secret=...</code> visit karna zaruri hai (README dekho).
+    </div>
+  </div>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const secretInput = $('secret');
+    secretInput.value = localStorage.getItem('owofarm_secret') || '';
+    const saveSecret = () => localStorage.setItem('owofarm_secret', secretInput.value.trim());
+
+    function fmtState(s) {
+      if (!s) return 'State row nahi mili (Supabase table check karo).';
+      const state = !s.running ? 'OFF' : s.paused ? 'PAUSED (' + s.paused + ')' : 'RUNNING';
+      const cls = !s.running ? 'offb' : s.paused ? 'pause' : 'run';
+      return [
+        'State: <span class="badge ' + cls + '">' + state + '</span>',
+        'Channel: ' + (s.channel_id ? '#' + s.channel_id : '-'),
+        'Owner: ' + (s.owner_id || 'unset (Discord me /farm claim karo)'),
+        'Balance: ' + (s.balance ?? 'unknown') + ' | Earned: ' + (s.total_earned ?? 0),
+        'Commands: ' + (s.commands_sent ?? 0) + ' | Hunts: ' + (s.hunts ?? 0) + ' | Sells: ' + (s.sells ?? 0),
+        'Pending: ' + (s.pending_content || '-'),
+        'Last log: ' + (s.last_log || '-'),
+        'Last error: ' + (s.last_error || '-'),
+      ].join('\n');
+    }
+
+    async function api(path, opts = {}) {
+      const secret = secretInput.value.trim();
+      saveSecret();
+      const headers = Object.assign({ 'content-type': 'application/json', 'x-toggle-secret': secret }, opts.headers || {});
+      const res = await fetch(path, Object.assign({}, opts, { headers }));
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || res.status);
+      return data;
+    }
+
+    async function refresh() {
+      $('err').textContent = '';
+      try {
+        const data = await api('/api/status');
+        $('status').innerHTML = fmtState(data.state) +
+          (data.discord_configured ? '' : '\n⚠️ Discord env vars abhi set nahi hain.');
+      } catch (e) {
+        $('err').textContent = 'Status error: ' + e.message;
+      }
+    }
+
+    async function toggle(action) {
+      $('err').textContent = '';
+      try {
+        const body = { action, secret: secretInput.value.trim() };
+        const ch = $('channel').value.trim();
+        if (action === 'on' && ch) body.channel_id = ch;
+        const data = await api('/api/toggle', { method: 'POST', body: JSON.stringify(body) });
+        $('status').innerHTML = fmtState(data.state);
+      } catch (e) {
+        $('err').textContent = 'Error: ' + e.message;
+      }
+    }
+
+    $('btnRefresh').onclick = refresh;
+    $('btnOn').onclick = () => toggle('on');
+    $('btnOff').onclick = () => toggle('off');
+    if (secretInput.value) refresh();
+    setInterval(() => { if (secretInput.value.trim()) refresh(); }, 30000);
+  </script>
+</body>
+</html>

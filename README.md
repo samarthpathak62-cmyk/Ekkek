@@ -1,11 +1,74 @@
 # Ekkek — OwO Cash Farm Bot
 
-Ye ek **normal Discord bot** hai jo `!owo on` command se start hoti hai aur OwO bot ke commands
-(`owo hunt`, `owo sell all`, `owo daily`, plain `owo`, `owo cash`) apne aap chala kar **OwO cash (cowoncy)**
-jama karti hai. `!owo collect` se wo cash tumhare account me transfer ho jata hai.
+Ye OwO cash (cowoncy) farm karta hai — OwO bot ke commands (`owo hunt`, `owo sell all`, `owo daily`,
+plain `owo`, `owo cash`) apne aap chala kar. **Do modes hain:**
 
-> **Selfbot nahi hai.** Ye bot normal *bot token* se chalta hai — apna Discord user token kabhi
+| | **Vercel mode (serverless)** | **Gateway mode (traditional bot)** |
+|---|---|---|
+| Kahan chalta hai | Vercel (serverless functions) | Koi bhi always-on host (Railway/Render/VPS) |
+| DC command | `/farm on`, `/farm off`, `/farm status`… (slash) | `!owo on`, `!owo off`… (prefix) |
+| Control | Dashboard + slash commands | Discord messages |
+| State | Supabase (har minute scheduler) | Bot process ki memory |
+| Pacing | ~1 action / minute | 14–22s randomized |
+
+> **Selfbot nahi.** Dono modes normal *bot token* se chalte hain — apna Discord user token kabhi
 > kisi script me mat daalo (Discord ToS ke against hai aur account permanent ban ho sakta hai).
+
+---
+
+## Mode 1: Vercel (serverless) — kaise kaam karta hai
+
+Vercel pe **persistent Discord gateway nahi chal sakta** (serverless functions short-lived hain),
+isliye ye mode bina gateway ke kaam karta hai:
+
+```
+Supabase pg_cron (har 1 min) ──POST──► https://<app>.vercel.app/api/tick
+                                            │
+                     Discord REST se: OwO ka last reply padho → parse
+                     (balance / captcha / give-error) → agla command bhejo
+                     (owo hunt / owo / owo sell all / owo daily / owo cash)
+
+Discord /farm slash ──webhook──► /api/interactions  (on/off/status/collect/test/claim)
+Dashboard (index.html) ────────► /api/status + /api/toggle
+State ─────────────────────────► Supabase table `owofarm_state`
+```
+
+**Vercel Hobby plan pe built-in cron sirf daily chalta hai** — isliye scheduler Supabase
+`pg_cron + pg_net` se aata hai (free, har minute). Vercel Pro ho to `vercel.json` me crons bhi laga sakte ho.
+
+### Vercel setup (deploy ke baad)
+
+1. **Env vars Vercel project me daalo** (Settings → Environment Variables):
+   `DISCORD_BOT_TOKEN`, `DISCORD_APPLICATION_ID`, `DISCORD_PUBLIC_KEY` (Developer Portal se),
+   plus `OWO_BOT_ID` (recommended) — baaki (`SUPABASE_*`, `CRON_SECRET`, `TOGGLE_SECRET`) deploy ke waqt set ho chuke hote hain.
+2. Env daalne ke baad **ek baar redeploy** karo (env variables deployment ke saath bind hoti hain).
+3. Ek baar visit karo: `https://<app>.vercel.app/api/setup?secret=<TOGGLE_SECRET>`
+   — ye slash commands register + Interactions Endpoint URL set kar deta hai.
+4. Discord me: **`/farm claim`** (owner banne ke liye) → **`/farm on`** → farming start.
+5. Pehle zaroor **`/farm test`** chalao (OwO tumhare bot ko reply karta hai ya nahi).
+
+### Slash commands (Vercel mode)
+
+| Command | Kaam |
+|---|---|
+| `/farm claim` | Pehli baar apne aap ko owner banao |
+| `/farm on [channel]` | Farming ON (default: jahan command chalai) |
+| `/farm off` | Farming band (ya captcha se resume bhi) |
+| `/farm status` | State, balance, earnings, errors |
+| `/farm test` | OwO reply check (25s poll) |
+| `/farm collect [user] [amount]` | OwO cash `owo give` se transfer |
+
+Dashboard: `https://<app>.vercel.app/` — secret daalo → status + ON/OFF buttons.
+
+### Tick kya karta hai (har minute)
+
+1. Lock lete hai (do tick ek saath na chalein).
+2. Agar pending command hai → channel ke recent messages me **OwO ka reply** dhundho:
+   - **captcha** → PAUSED + channel alert
+   - **balance** → parse, earning = balance diff, auto-collect (optional)
+   - **give error** → `last_error` me
+   - **reply hi nahi** (3 min baad timeout) → lagatar2 timeouts ke baad PAUSED (OwO bots ignore kar raha)
+3. Agla farm action bhejo: `owo daily` (hourly) → `owo cash` (5 min) → `owo hunt` ⇄ `owo` alternate → har 3 hunt ke baad `owo sell all`.
 
 ---
 
@@ -15,8 +78,8 @@ jama karti hai. `!owo collect` se wo cash tumhare account me transfer ho jata ha
    temporary ya permanent ban lagta hai. Is project ka pura risk tumhara hai. Default intervals
    deliberately slow rakhe hain (14–22s randomized) — unhe chhota mat karo.
 2. **OwO dusre bots ko reply karna band kar sakta hai** (anti-loop). Isliye pehle `!owo test`
-   chalao. Agar test fail ho to farming kaam nahi karegi — aise me official **OwO Huntbot**
-   (`owo hb`) apne account se use karo, wo allowed hai.
+   (gateway) ya `/farm test` (Vercel) chalao. Agar test fail ho to farming kaam nahi karegi —
+   aise me official **OwO Huntbot** (`owo hb`) apne account se use karo, wo allowed hai.
 3. **OwO ke `owo give` par apni requirements ho sakti hain** (level waghera). Agar `collect` fail
    ho to OwO ka error message padho.
 4. Ek **dedicated channel** use karo (jaise `#owo-farm`) — farming messages + OwO ke replies se
@@ -24,7 +87,7 @@ jama karti hai. `!owo collect` se wo cash tumhare account me transfer ho jata ha
 
 ---
 
-## Setup
+## Setup — Gateway mode (traditional bot)
 
 ### 1. Discord Developer Portal
 
@@ -61,7 +124,7 @@ Console me `✅ Logged in as ...` dikhna chahiye.
 
 ---
 
-## Commands (sirf OWNER_ID wale user ke liye)
+## Commands — Gateway mode (`!owo` prefix, sirf OWNER_ID wale user ke liye)
 
 | Command | Kaam |
 |---|---|
@@ -132,11 +195,23 @@ Parser ke unit tests chalte hain (balance/captcha/slowdown detection).
 ## Folder structure
 
 ```
-src/
+src/            — Gateway mode (traditional bot)
   index.js      — client + command handling (!owo ...)
   farm.js       — farming queue engine (start/stop/pause/collect)
-  owoparser.js  — OwO ke messages parse karna (pure functions)
-  config.js     — .env se config
-test/
-  owoparser.test.js
+  owoparser.js  — OwO ke messages parse karna (pure functions, dono modes)
+  config.js     — .env se config (gateway)
+lib/            — Vercel serverless mode
+  config.js     — serverless env config
+  discord.js    — Discord REST + Ed25519 interaction verify
+  db.js         — Supabase state store + tick lock
+  farmtick.js   — stateless har-minute tick engine
+  commands.js   — /farm slash command definition
+api/            — Vercel functions
+  tick.js       — scheduler target (Supabase pg_cron → har1 min)
+  interactions.js — Discord /farm slash webhook
+  status.js / toggle.js — dashboard API
+  setup.js      — one-time slash register + interactions URL
+index.html      — dashboard
+supabase/schema.sql — state table + scheduler docs
+test/           — parser, farm queue, tick, signature tests (30 tests)
 ```
