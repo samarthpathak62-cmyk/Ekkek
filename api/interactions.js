@@ -116,12 +116,13 @@ export default async function handler(req, res) {
 
     // ---------- on ----------
     if (sub === 'on') {
-      if (!interaction.guild_id && !arg('channel')) {
-        return res.status(200).json(reply('❌ Server channel me chalao (ya `channel:` do).'));
-      }
-      const channelId = String(arg('channel') || interaction.channel_id || '');
+      const channelId = String(
+        arg('channel') || (interaction.guild_id ? interaction.channel_id : '') || cfg.defaultChannelId || '',
+      ).trim();
       if (!/^\d{15,25}$/.test(channelId)) {
-        return res.status(200).json(reply('❌ Valid channel chahiye.'));
+        return res.status(200).json(
+          reply('❌ Valid channel chahiye (server me chalao, `channel:` do, ya FARM_CHANNEL_ID env set ho).'),
+        );
       }
       const channel = await getChannel(channelId, cfg.botToken);
       if (channel.type !== 0) return res.status(200).json(reply('❌ Sirf text channel.'));

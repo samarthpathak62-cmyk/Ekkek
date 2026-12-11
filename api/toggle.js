@@ -39,10 +39,14 @@ export default async function handler(req, res) {
     }
 
     if (action === 'on') {
-      if (!cfg.botToken) return res.status(503).json({ error: 'DISCORD_BOT_TOKEN set nahi hai' });
-      const channelId = String(body.channel_id || state.channel_id || '').trim();
+      if (!cfg.botToken) {
+        return res.status(503).json({ error: 'DISCORD_BOT_TOKEN (ya DISCORD_TOKEN) set nahi hai' });
+      }
+      const channelId = String(
+        body.channel_id || state.channel_id || cfg.defaultChannelId || '',
+      ).trim();
       if (!/^\d{15,25}$/.test(channelId)) {
-        return res.status(400).json({ error: 'channel_id chahiye (17-19 digit ID)' });
+        return res.status(400).json({ error: 'channel_id chahiye (17-19 digit ID ya FARM_CHANNEL_ID env)' });
       }
       // channel validate + ON confirmation bhejo (permission check bhi ho jayega)
       let channel;

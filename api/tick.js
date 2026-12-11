@@ -31,7 +31,7 @@ export default async function handler(req, res) {
     if (state.paused) return res.status(200).json({ ok: true, skipped: `paused:${state.paused}` });
 
     if (!cfg.botToken) {
-      return res.status(503).json({ error: 'DISCORD_BOT_TOKEN set nahi hai' });
+      return res.status(503).json({ error: 'DISCORD_BOT_TOKEN (ya DISCORD_TOKEN) set nahi hai' });
     }
 
     const io = {
