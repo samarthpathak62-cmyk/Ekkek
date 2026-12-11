@@ -62,6 +62,7 @@ export default async function handler(req, res) {
         await sendMessage(
           channelId,
           `✅ OwO farming ON (dashboard). Har minute ek command jayegi. Band: dashboard OFF ya \`/farm off\`.`,
+          cfg.botToken,
         );
       } catch (err) {
         return res.status(400).json({ error: `channel me message nahi ja raha: ${err.message}` });

@@ -129,6 +129,7 @@ export default async function handler(req, res) {
       await sendMessage(
         channelId,
         '✅ OwO farming ON (slash). Har minute ek command jayegi. Band: `/farm off`.',
+        cfg.botToken,
       );
       await patchState({
         running: true,
